@@ -1,5 +1,5 @@
 import {products, categories, EBAY_STORE_URL} from '/catalog.js';
-import '/interactions.js';
+import {clearTapFeedback, undoClearTapFeedback} from '/interactions.js';
 
 const $ = selector => document.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
@@ -344,27 +344,26 @@ document.addEventListener('click', event => {
     $('#clear-dialog').showModal();
   }
   if (button.hasAttribute('data-confirm-clear')) {
-    clearSnapshot = {saved: [...saved], preferences: {}};
-    try { for (const key of ['evovo.bag', 'evovo.haptics']) clearSnapshot.preferences[key] = localStorage.getItem(key); } catch {}
+    clearSnapshot = {saved: [...saved], bag: null};
+    try { clearSnapshot.bag = localStorage.getItem('evovo.bag'); } catch {}
     saved = [];
-    let cleared = true;
-    try { ['evovo.saved', 'evovo.bag', 'evovo.haptics'].forEach(key => localStorage.removeItem(key)); } catch { cleared = false; }
+    let cleared = clearTapFeedback();
+    try { ['evovo.saved', 'evovo.bag'].forEach(key => localStorage.removeItem(key)); } catch { cleared = false; }
     const stored = updateSaved();
-    document.dispatchEvent(new Event('evovo:preferences-reset'));
     $('#clear-dialog').close();
     toast(cleared && stored ? 'Saved ideas and preferences cleared on this device' : 'Cleared for this visit; browser storage is unavailable', '', true);
   }
   if (button.hasAttribute('data-undo-clear') && clearSnapshot) {
     saved = [...new Set([...readSaved(), ...clearSnapshot.saved])];
     let stored = updateSaved();
+    if (!undoClearTapFeedback()) stored = false;
     try {
-      for (const [key, value] of Object.entries(clearSnapshot.preferences)) {
-        if (value !== null) localStorage.setItem(key, value);
+      if (clearSnapshot.bag !== null && localStorage.getItem('evovo.bag') === null) {
+        localStorage.setItem('evovo.bag', clearSnapshot.bag);
       }
     } catch { stored = false; }
-    document.dispatchEvent(new CustomEvent('evovo:preferences-reset', {detail: {feedbackEnabled: clearSnapshot.preferences['evovo.haptics'] !== 'off'}}));
     clearSnapshot = null;
-    toast(stored ? 'Your saved ideas and preferences are restored' : 'Ideas restored for this visit; browser storage is unavailable');
+    toast(stored ? 'Clear undone' : 'Ideas restored for this visit; browser storage is unavailable');
     $('#clear-data')?.focus({preventScroll:true});
   }
 });

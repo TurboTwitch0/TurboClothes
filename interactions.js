@@ -3,10 +3,12 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const coarsePointer = window.matchMedia('(any-pointer: coarse)');
 const preferenceKey = 'evovo.haptics';
 const supportsVibration = typeof navigator.vibrate === 'function';
-let feedbackEnabled = true;
+let feedbackPreference = null;
+// null is the default setting. undefined means there is nothing to restore.
+let feedbackBeforeClear;
 let lastPulse = -Infinity;
 try {
-  feedbackEnabled = localStorage.getItem(preferenceKey) !== 'off';
+  feedbackPreference = localStorage.getItem(preferenceKey);
 } catch {
   // Storage can be unavailable in private or restricted browsing.
 }
@@ -17,7 +19,7 @@ function canOfferFeedback() {
 
 function updateToggle(button) {
   const available = canOfferFeedback();
-  const enabled = available && feedbackEnabled && !reducedMotion.matches;
+  const enabled = available && feedbackPreference !== 'off' && !reducedMotion.matches;
   button.hidden = !available;
   button.disabled = reducedMotion.matches;
   button.setAttribute('aria-pressed', String(enabled));
@@ -34,8 +36,31 @@ function updateToggles() {
   document.querySelectorAll('[data-haptics-toggle]').forEach(updateToggle);
 }
 
+export function clearTapFeedback() {
+  feedbackBeforeClear = feedbackPreference;
+  feedbackPreference = null;
+  updateToggles();
+  try {
+    localStorage.removeItem(preferenceKey);
+    return true;
+  } catch { return false; }
+}
+
+export function undoClearTapFeedback() {
+  if (feedbackBeforeClear === undefined) return true;
+  feedbackPreference = feedbackBeforeClear;
+  feedbackBeforeClear = undefined;
+  try {
+    const latest = localStorage.getItem(preferenceKey);
+    if (latest !== null) feedbackPreference = latest;
+    else if (feedbackPreference !== null) localStorage.setItem(preferenceKey, feedbackPreference);
+    return true;
+  } catch { return false; }
+  finally { updateToggles(); }
+}
+
 function pulse() {
-  if (!canOfferFeedback() || !feedbackEnabled || reducedMotion.matches || document.visibilityState !== 'visible') return;
+  if (!canOfferFeedback() || feedbackPreference === 'off' || reducedMotion.matches || document.visibilityState !== 'visible') return;
   const now = performance.now();
   if (now - lastPulse < 100) return;
   lastPulse = now;
@@ -60,9 +85,10 @@ document.addEventListener('click', event => {
   if (!action) return;
   if (action.matches('[data-haptics-toggle]')) {
     if (!canOfferFeedback() || reducedMotion.matches) return;
-    feedbackEnabled = !feedbackEnabled;
+    feedbackPreference = feedbackPreference === 'off' ? 'on' : 'off';
+    feedbackBeforeClear = undefined;
     try {
-      localStorage.setItem(preferenceKey, feedbackEnabled ? 'on' : 'off');
+      localStorage.setItem(preferenceKey, feedbackPreference);
     } catch {
       // Keep this visit's preference even when saving is unavailable.
     }
@@ -164,12 +190,9 @@ queueMicrotask(() => {
 
 reducedMotion.addEventListener('change', updateMotionPreference);
 coarsePointer.addEventListener('change', updateToggles);
-document.addEventListener('evovo:preferences-reset', event => {
-  feedbackEnabled = event.detail?.feedbackEnabled ?? true;
-  updateToggles();
-});
 window.addEventListener('storage', event => {
-  if (event.key !== preferenceKey) return;
-  feedbackEnabled = event.newValue !== 'off';
+  if (event.key !== preferenceKey && event.key !== null) return;
+  feedbackBeforeClear = undefined;
+  feedbackPreference = event.newValue;
   updateToggles();
 });
