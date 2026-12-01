@@ -56,7 +56,7 @@ function matchesProduct(p, value) {
   return terms.every(term => searchable.some(word => word.includes(term)));
 }
 function collectionProductURL(p) {
-  const from = isCatalog ? location.pathname + location.search : collectionReturn()?.href;
+  const from = isCatalog ? location.pathname + location.search + '#idea-' + p.id : collectionReturn()?.href;
   return productURL(p) + (from ? '?from=' + encodeURIComponent(from) : '');
 }
 function collectionReturn() {
@@ -66,7 +66,8 @@ function collectionReturn() {
     const url = new URL(from, location.origin);
     if (url.origin !== location.origin || !/^\/(shop(?:\/(shirts|hoodies|pants|socks))?|saved)\/?$/.test(url.pathname)) return null;
     const label = url.pathname.startsWith('/saved') ? url.searchParams.has('board') ? 'Back to this shared board' : 'Back to your saved ideas' : 'Back to your style ideas';
-    return {href: url.pathname + url.search, label};
+    const anchor = products.some(p => url.hash === '#idea-' + p.id) ? url.hash : '#collection-query';
+    return {href: url.pathname + url.search + anchor, label};
   } catch { return null; }
 }
 const ebayButton = (label = 'Shop EVOVOFinds on eBay', className = 'pill') => `<a class="${className}" href="${EBAY_STORE_URL}" data-haptic>${label} ${arrow}</a>`;
@@ -229,7 +230,7 @@ async function copyBoardLink() {
 
 function detail(p) {
   const back = collectionReturn();
-  return `<nav class="breadcrumbs" aria-label="Breadcrumb">${back ? `<a class="collection-return" data-collection-return href="${escapeHTML(back.href + '#idea-' + p.id)}">← ${back.label}</a>` : `<a href="/">Home</a><span>/</span><a href="/shop/${p.category.toLowerCase()}/">${p.category}</a>`}<span>/</span><span>Style note</span></nav>
+  return `<nav class="breadcrumbs" aria-label="Breadcrumb">${back ? `<a class="collection-return" data-collection-return href="${escapeHTML(back.href)}">← ${back.label}</a>` : `<a href="/">Home</a><span>/</span><a href="/shop/${p.category.toLowerCase()}/">${p.category}</a>`}<span>/</span><span>Style note</span></nav>
     <article class="product-detail"><div class="detail-image"><img src="${asset(p)}" alt="${p.name}, reference photography"><span class="product-tag">Style reference</span></div><div class="detail-content"><span class="eyebrow">THE STYLE NOTES / ${p.category}</span><h1>${p.name}</h1><p class="detail-copy">${p.description}</p><div class="reference-box"><strong>A little inspiration, not a listing.</strong><p>This photograph is a style reference. It doesn't represent an item available from EVOVOFinds. Check eBay for the actual item photos, prices, sizes, and availability.</p></div>${ebayButton('Browse EVOVOFinds on eBay')}<button class="pill outline detail-save" data-save="${p.id}" aria-pressed="${saved.includes(p.id)}">${icons.heart}<span>${saved.includes(p.id) ? 'Saved to your ideas' : 'Save this idea'}</span></button><details><summary>Shopping, delivery & returns ${arrow}</summary><p>Read the details on the individual eBay listing before buying. Shipping costs, condition, and return terms are shown there. If you have questions, message EVOVOFinds on eBay.</p></details></div></article>
     <section class="section soft">${sectionHeading('ANOTHER DIRECTION', 'More to work with.')}<div class="product-grid">${products.filter(x => x.id !== p.id).slice(0,4).map(card).join('')}</div></section>`;
 }
@@ -409,11 +410,13 @@ function syncCatalogUI() {
 window.addEventListener('popstate', () => { readCatalogState(); syncCatalogUI(); });
 renderPage();
 updateSavedCounts();
-if (isCatalog && /^#idea-[a-z-]+$/.test(location.hash)) {
-  const idea = document.getElementById(location.hash.slice(1));
-  if (idea) requestAnimationFrame(() => {
-    idea.querySelector('.product-image').focus({preventScroll:true});
-    idea.scrollIntoView({block:'center', behavior:'instant'});
+if (isCatalog && (location.hash === '#collection-query' || location.hash.startsWith('#idea-'))) {
+  requestAnimationFrame(() => {
+    const card = document.getElementById(location.hash.slice(1));
+    const cardLink = card?.querySelector('.product-image');
+    const target = cardLink && $('#collection-grid')?.contains(cardLink) ? cardLink : $('#collection-query');
+    target?.focus({preventScroll:true});
+    (target?.closest('.product-card') || target)?.scrollIntoView({block:'center', behavior:'instant'});
   });
 }
 document.querySelectorAll('[data-dock]').forEach(link => {
